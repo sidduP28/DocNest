@@ -1,19 +1,18 @@
 import { useState } from 'react';
-import { useNavigate, Link, useLocation } from 'react-router-dom';
+import { Navigate, Link, useLocation } from 'react-router-dom';
 import { useHospitalAuth } from '../../context/HospitalAuthContext';
 import { Activity } from 'lucide-react';
 import HospitalNavbar from '../../components/shared/HospitalNavbar';
 import toast from 'react-hot-toast';
 
 export default function HospitalLogin() {
-  const navigate = useNavigate();
   const location = useLocation();
-  const { login, hospital } = useHospitalAuth();
+  const { login, hospital, loading: restoring, restoreError } = useHospitalAuth();
   const [form, setForm] = useState({ email: '', password: '' });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  if (hospital) { navigate('/hospital/dashboard'); return null; }
+  if (hospital) return <Navigate to="/hospital/dashboard" replace />;
   const msg = location.state?.message;
 
   async function handleLogin(e) {
@@ -21,7 +20,7 @@ export default function HospitalLogin() {
     setError('');
     setLoading(true);
     const { success, error: err } = await login(form.email, form.password);
-    if (success) { toast.success('Welcome to your Hospital Portal!'); navigate('/hospital/dashboard'); }
+    if (success) toast.success('Welcome to your Hospital Portal!');
     else setError(err);
     setLoading(false);
   }
@@ -42,7 +41,7 @@ export default function HospitalLogin() {
         {msg && <div className="mb-4 p-3 rounded-xl text-sm" style={{ background: 'rgba(200,238,232,0.2)', color: '#A8E4DC', border: '1px solid rgba(200,238,232,0.3)' }}>{msg}</div>}
 
         <div className="bg-white rounded-2xl shadow-2xl p-6">
-          {error && <div className="mb-4 p-3 rounded-xl text-sm font-medium" style={{ background: '#fee2e2', color: '#dc2626' }}>{error}</div>}
+          {(error || restoreError) && <div className="mb-4 p-3 rounded-xl text-sm font-medium" style={{ background: '#fee2e2', color: '#dc2626' }}>{error || restoreError}</div>}
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
@@ -59,7 +58,7 @@ export default function HospitalLogin() {
                 onFocus={(e) => (e.target.style.borderColor = '#4EB0C8')} onBlur={(e) => (e.target.style.borderColor = '#C8EEE8')}
                 placeholder="Demo@1234" />
             </div>
-            <button type="submit" disabled={loading} className="w-full py-3 rounded-full text-white font-bold transition-all hover:opacity-90" style={{ background: '#6060C0' }}>
+            <button type="submit" disabled={loading || restoring} className="w-full py-3 rounded-full text-white font-bold transition-all hover:opacity-90" style={{ background: '#6060C0' }}>
               {loading ? 'Signing in…' : 'Sign In to Portal'}
             </button>
           </form>

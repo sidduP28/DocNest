@@ -2,13 +2,14 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Stethoscope, X, Send, AlertTriangle } from 'lucide-react';
 
+const API = import.meta.env.VITE_API_BASE_URL || '';
+
 export default function SymptomChecker() {
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState([]);
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [hasError, setHasError] = useState(false);
   const messagesEndRef = useRef(null);
 
   const scrollToBottom = () => {
@@ -19,117 +20,33 @@ export default function SymptomChecker() {
     scrollToBottom();
   }, [messages, isLoading]);
 
-  const SYSTEM_PROMPT = `You are DocNest's AI Symptom Checker. Your only job is to help users
-identify which type of medical specialist they should consult based on
-the symptoms they describe.
-
-Always respond in this exact JSON format and nothing else:
-{
-  "possibleConditions": ["condition 1", "condition 2"],
-  "recommendedSpecialty": "Specialty Name",
-  "specialtyReason": "One sentence explaining why this specialty",
-  "urgencyLevel": "routine" | "soon" | "urgent",
-  "urgencyAdvice": "One sentence about how quickly to seek care",
-  "disclaimer": "This is not a medical diagnosis. Please consult a doctor."
-}
-
-The recommendedSpecialty must be exactly one of these values:
-General Medicine, Cardiology, Orthopedics, Neurology, Dermatology,
-Pediatrics, Gynecology, General Surgery, ENT, Oncology, Nephrology,
-Ophthalmology, Psychiatry, Urology, Endocrinology, Gastroenterology,
-Pulmonology.
-
-urgencyLevel rules:
-  routine = can wait days to weeks for an appointment
-  soon = should see a doctor within 1-3 days
-  urgent = should seek care today or go to emergency
-
-Never diagnose definitively. Never recommend specific medications.
-Never cause alarm. Be calm, clear, and helpful.
-If symptoms are unclear or too vague, ask one clarifying question
-instead of guessing — still respond in JSON with:
-{
-  "clarifyingQuestion": "Your question here"
-}
-If the user describes a life-threatening emergency (chest pain + sweating,
-difficulty breathing, stroke symptoms, severe bleeding), respond with:
-{
-  "emergency": true,
-  "message": "Please call 108 immediately or go to the nearest emergency room."
-}`;
-
   async function callSymptomAI(userMessage) {
     setIsLoading(true);
-    setHasError(false);
-    
-    // Add user message to UI
-    const newMessages = [...messages, { role: 'user', content: userMessage, parsed: null }];
-    setMessages(newMessages);
+    const next = [...messages, { role: 'user', content: userMessage }];
+    setMessages(next);
     setInputText('');
 
-    // Prepare history for Gemini
-    // Gemini roles: 'user' and 'model' (assistant)
-    const historyPayload = newMessages.slice(-6).map(m => ({
-      role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.parsed ? JSON.stringify(m.parsed) : m.content }]
-    }));
-
+    // Send at most two completed exchanges and the new message.
+    const history = next.slice(next.findLastIndex(m => m.failed) + 1)
+      .slice(-5)
+      .map(({ role, content }) => ({ role, content }));
     try {
-      const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
-      if (!apiKey) {
-        throw new Error('Missing VITE_GEMINI_API_KEY');
-      }
-
-      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${apiKey}`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [{ text: SYSTEM_PROMPT }]
-          },
-          contents: historyPayload,
-          generationConfig: {
-            responseMimeType: "application/json"
-          }
-        })
+      const response = await fetch(`${API}/api/symptoms`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: history }),
       });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        console.error('Gemini API Error:', errorData);
-        throw new Error(`API error: ${response.status} ${errorData.error?.message || ''}`);
-      }
-
-      const data = await response.json();
-      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      
-      let parsed = null;
-      try {
-        parsed = JSON.parse(rawText);
-      } catch (e) {
-        console.warn("Could not parse AI response as JSON", rawText);
-      }
-
+      if (!response.ok) throw new Error(String(response.status));
+      const { reply } = await response.json();
+      if (!reply) throw new Error('Missing response');
       setMessages(prev => [...prev, {
-        role: 'assistant',
-        content: rawText,
-        parsed: parsed
+        role: 'assistant', content: JSON.stringify(reply), parsed: reply,
       }]);
-
     } catch (error) {
-      console.error(error);
-      setHasError(true);
-      const errorMsg = error.message.includes('balance') || error.message.includes('429') 
-        ? "The AI service is currently busy or out of free credits. Please try again in 1 minute."
-        : "Sorry, I couldn't connect right now. Please check the VITE_GEMINI_API_KEY.";
-
-      setMessages(prev => [...prev, {
-        role: 'assistant',
-        content: errorMsg,
-        parsed: null
-      }]);
+      const content = error.message === '429'
+        ? 'The symptom checker is busy. Please try again in a minute.'
+        : 'The symptom checker is unavailable. Please try again later.';
+      setMessages(prev => [...prev, { role: 'assistant', content, failed: true }]);
     } finally {
       setIsLoading(false);
     }
@@ -291,7 +208,7 @@ difficulty breathing, stroke symptoms, severe bleeding), respond with:
               </div>
               <span className="bg-[#4EB0C8] text-white text-[10px] px-2 py-0.5 rounded-full font-bold">Beta</span>
             </div>
-            <p className="text-[#A8E4DC] text-[10px]">Describe your symptoms — I'll suggest a specialist</p>
+            <p className="text-[#A8E4DC] text-[10px]">Messages go to Google Gemini. Omit identifying details.</p>
           </div>
 
           <div className="flex-1 overflow-y-auto p-3 bg-[#F0FAFA] flex flex-col">
@@ -299,7 +216,7 @@ difficulty breathing, stroke symptoms, severe bleeding), respond with:
               <div className="self-start bg-white border border-[#C8EEE8] rounded-[16px_16px_16px_4px] p-[14px] max-w-[85%] text-[13px] shadow-sm mb-3 text-[#100A50]">
                 Hello! I'm DocNest's AI Symptom Checker.<br/><br/>
                 Tell me what symptoms you're experiencing and I'll suggest which type of doctor you should consult.<br/><br/>
-                <span className="text-gray-500 italic">For example: 'I have chest pain and shortness of breath' or 'My knee has been swollen for 3 days'</span>
+                <span className="text-gray-500 italic">This demo cannot diagnose you or handle emergencies.</span>
               </div>
             )}
 
@@ -325,6 +242,7 @@ difficulty breathing, stroke symptoms, severe bleeding), respond with:
 
           <div className="bg-white border-t border-[#C8EEE8] p-[10px_12px] flex gap-[8px] shrink-0">
             <textarea
+              maxLength={2000}
               className="flex-1 border border-[#C8EEE8] rounded-[12px] px-[12px] py-[8px] text-[13px] resize-none focus:outline-none focus:border-[#4EB0C8]"
               rows={2}
               placeholder="Describe your symptoms..."

@@ -1,14 +1,19 @@
+const Hospital = require('../models/Hospital');
 const express = require('express');
 const router = express.Router();
 const User = require('../models/User');
 const verifyToken = require('../middleware/verifyPatientToken');
 
 // POST /api/patient/register
-router.post('/register', async (req, res) => {
+router.post('/register', verifyToken, async (req, res) => {
   try {
-    const { firebaseUid, name, email, phone, city, pincode, bloodGroup, location } = req.body;
+    const { name, phone, city, pincode, bloodGroup, location } = req.body;
+    const { uid: firebaseUid, email } = req;
     if (!firebaseUid || !name || !email) {
-      return res.status(400).json({ error: 'firebaseUid, name, and email are required' });
+      return res.status(400).json({ error: 'Account ID, name and email are required' });
+    }
+    if (await Hospital.exists({ firebaseUid })) {
+      return res.status(403).json({ error: 'This account belongs to the other portal.' });
     }
     const existing = await User.findOne({ firebaseUid }).lean();
     if (existing) return res.json(existing);
@@ -23,21 +28,22 @@ router.post('/register', async (req, res) => {
     });
     return res.status(201).json(user);
   } catch (err) {
-    console.error('Patient register error:', err);
     return res.status(500).json({ error: 'Server error' });
   }
 });
 
-// GET /api/patient/profile?uid=xxx
-router.get('/profile', async (req, res) => {
+// GET /api/patient/profile
+router.get('/profile', verifyToken, async (req, res) => {
   try {
-    const { uid } = req.query;
-    if (!uid) return res.status(400).json({ error: 'uid required' });
+    res.set('Cache-Control', 'no-store');
+    const { uid } = req;
     const user = await User.findOne({ firebaseUid: uid }).lean();
+    if (!user && await Hospital.exists({ firebaseUid: uid })) {
+      return res.status(403).json({ error: 'Use the other portal.' });
+    }
     if (!user) return res.status(404).json({ error: 'User not found' });
     return res.json(user);
   } catch (err) {
-    console.error('Patient profile error:', err);
     return res.status(500).json({ error: 'Server error' });
   }
 });
@@ -54,11 +60,10 @@ router.patch('/profile/:id', verifyToken, async (req, res) => {
     if (location !== undefined) updates.location = location;
     if (bloodGroup !== undefined) updates.bloodGroup = bloodGroup;
 
-    const user = await User.findByIdAndUpdate(req.params.id, updates, { new: true }).lean();
+    const user = await User.findOneAndUpdate({ _id: req.params.id, firebaseUid: req.uid }, updates, { new: true }).lean();
     if (!user) return res.status(404).json({ error: 'User not found' });
     return res.json(user);
   } catch (err) {
-    console.error('Patient update error:', err);
     return res.status(500).json({ error: 'Server error' });
   }
 });

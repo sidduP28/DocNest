@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 
-const API = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_BASE_URL || '';
+const API = import.meta.env.VITE_API_BASE_URL || '';
 
 export default function AdminPanel() {
   const [password, setPassword] = useState('');
@@ -13,36 +13,31 @@ export default function AdminPanel() {
   const [rejectingId, setRejectingId] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
 
-  // Auto-login if password is in sessionStorage (just for dev convenience, not strictly needed)
   useEffect(() => {
-    const stored = sessionStorage.getItem('adminSecret');
-    if (stored === 'docnest-admin-2024') {
-      setIsAuthenticated(true);
-      fetchPending();
-    }
+    sessionStorage.removeItem('adminSecret');
   }, []);
 
-  function handleLogin(e) {
-    e.preventDefault();
-    if (password === 'docnest-admin-2024') {
-      sessionStorage.setItem('adminSecret', password);
-      setIsAuthenticated(true);
-      setError('');
-      fetchPending();
-    } else {
-      setError('Incorrect password');
-    }
+  function logout() {
+    setPassword('');
+    setPendingDoctors([]);
+    setIsAuthenticated(false);
+    setRejectingId(null);
+    setRejectReason('');
   }
 
-  async function fetchPending() {
+  async function handleLogin(e) {
+    e.preventDefault();
+    setError('');
     setLoading(true);
     try {
-      const res = await axios.get(`${API}/api/admin/doctors/pending`, {
-        headers: { 'x-admin-password': 'docnest-admin-2024' }
+      const res = await axios.get(API + '/api/hospitals/admin/doctors/pending', {
+        headers: { 'x-admin-password': password },
       });
+      if (!Array.isArray(res.data)) throw new Error('Invalid response');
       setPendingDoctors(res.data);
+      setIsAuthenticated(true);
     } catch (err) {
-      toast.error('Failed to load pending doctors');
+      setError(err.response?.status === 401 ? 'Incorrect password' : 'Admin sign-in unavailable.');
     } finally {
       setLoading(false);
     }
@@ -50,8 +45,8 @@ export default function AdminPanel() {
 
   async function handleApprove(hospitalId, doctorId, name) {
     try {
-      await axios.patch(`${API}/api/admin/doctors/${hospitalId}/${doctorId}/approve`, {}, {
-        headers: { 'x-admin-password': 'docnest-admin-2024' }
+      await axios.patch(`${API}/api/hospitals/admin/doctors/${hospitalId}/${doctorId}/approve`, {}, {
+        headers: { 'x-admin-password': password }
       });
       toast.success(`Dr. ${name} approved`);
       setPendingDoctors(prev => prev.filter(d => d.doctorId !== doctorId));
@@ -63,8 +58,8 @@ export default function AdminPanel() {
   async function handleRejectConfirm(hospitalId, doctorId, name) {
     if (!rejectReason.trim()) return toast.error('Please provide a reason');
     try {
-      await axios.patch(`${API}/api/admin/doctors/${hospitalId}/${doctorId}/reject`, { reason: rejectReason }, {
-        headers: { 'x-admin-password': 'docnest-admin-2024' }
+      await axios.patch(`${API}/api/hospitals/admin/doctors/${hospitalId}/${doctorId}/reject`, { reason: rejectReason }, {
+        headers: { 'x-admin-password': password }
       });
       toast.success(`Dr. ${name} rejected`);
       setPendingDoctors(prev => prev.filter(d => d.doctorId !== doctorId));
@@ -95,8 +90,8 @@ export default function AdminPanel() {
               />
               {error && <p className="text-red-500 text-xs mt-1 font-medium">{error}</p>}
             </div>
-            <button type="submit" className="w-full py-3 rounded-xl text-white font-bold" style={{ background: '#6060C0' }}>
-              Enter
+            <button disabled={loading || !password} type="submit" className="w-full py-3 rounded-xl text-white font-bold" style={{ background: '#6060C0' }}>
+              {loading ? 'Signing in…' : 'Enter'}
             </button>
           </form>
         </div>
@@ -108,6 +103,7 @@ export default function AdminPanel() {
     <div className="min-h-screen bg-gray-50 p-6">
       <div className="max-w-3xl mx-auto">
         <div className="flex items-center justify-between mb-8">
+          <button onClick={logout} className="text-sm font-semibold text-indigo-700">Sign out</button>
           <div>
             <h1 className="text-2xl font-black dark-text" style={{ color: '#100A50' }}>Pending Doctor Approvals</h1>
             <p className="text-sm text-gray-500 mt-1">Review new doctor profiles before they go live.</p>

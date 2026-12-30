@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { Navigate, useNavigate, Link } from 'react-router-dom';
 import { usePatientAuth } from '../../context/PatientAuthContext';
 import { Activity } from 'lucide-react';
 import PatientNavbar from '../../components/shared/PatientNavbar';
@@ -7,31 +7,29 @@ import toast from 'react-hot-toast';
 
 export default function PatientLogin() {
   const navigate = useNavigate();
-  const { login, loginWithGoogle, patient } = usePatientAuth();
+  const { login, loginWithGoogle, patient, loading: restoring, restoreError } = usePatientAuth();
   const [form, setForm] = useState({ email: '', password: '' });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  if (patient) { navigate('/dashboard'); return null; }
+  if (patient) return <Navigate to="/dashboard" replace />;
 
   async function handleLogin(e) {
     e.preventDefault();
     setError('');
     setLoading(true);
     const { success, error: err } = await login(form.email, form.password);
-    if (success) { toast.success('Welcome back!'); navigate('/dashboard'); }
+    if (success) toast.success('Welcome back!');
     else setError(err);
     setLoading(false);
   }
 
   async function handleGoogle() {
     setLoading(true);
-    const { success, user, error: err } = await loginWithGoogle();
-    if (success) {
-      // If profile doesn't exist, redirect to register
-      if (!user) { toast.success('Logged in!'); navigate('/dashboard'); }
-      else { navigate('/dashboard'); }
-    } else setError(err);
+    setError('');
+    const result = await loginWithGoogle();
+    if (result.completeRegistration) navigate('/register', { replace: true });
+    else if (!result.success) setError(result.error);
     setLoading(false);
   }
 
@@ -50,9 +48,9 @@ export default function PatientLogin() {
         </div>
 
         <div className="bg-white rounded-2xl shadow-2xl p-6">
-          {error && (
+          {(error || restoreError) && (
             <div className="mb-4 p-3 rounded-xl text-sm font-medium" style={{ background: '#fee2e2', color: '#dc2626' }}>
-              {error}
+              {error || restoreError}
             </div>
           )}
 
@@ -77,7 +75,7 @@ export default function PatientLogin() {
                 onBlur={(e) => (e.target.style.borderColor = '#C8EEE8')}
                 placeholder="Demo@1234" />
             </div>
-            <button type="submit" disabled={loading}
+            <button type="submit" disabled={loading || restoring}
               className="w-full py-3 rounded-full text-white font-bold transition-all hover:opacity-90"
               style={{ background: '#6060C0' }}>
               {loading ? 'Signing in…' : 'Sign In'}
@@ -90,7 +88,7 @@ export default function PatientLogin() {
             <div className="flex-1 h-px" style={{ background: '#C8EEE8' }} />
           </div>
 
-          <button onClick={handleGoogle} disabled={loading}
+          <button onClick={handleGoogle} disabled={loading || restoring}
             className="w-full py-3 rounded-full border-2 font-semibold text-sm flex items-center justify-center gap-2 hover:bg-gray-50 transition-all"
             style={{ borderColor: '#C8EEE8', color: '#100A50' }}>
             <svg width="18" height="18" viewBox="0 0 24 24">

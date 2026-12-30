@@ -1,5 +1,7 @@
+const User = require('../models/User');
 const express = require('express');
 const router = express.Router();
+const verifyToken = require('../middleware/verifyHospitalToken');
 const Hospital = require('../models/Hospital');
 const cloudinary = require('cloudinary').v2;
 const multer = require('multer');
@@ -14,18 +16,22 @@ const storage = multer.memoryStorage();
 const upload = multer({ storage, limits: { fileSize: 10 * 1024 * 1024 } });
 
 // POST /api/hospital/register
-router.post('/register', async (req, res) => {
+router.post('/register', verifyToken, async (req, res) => {
   try {
     const {
-      firebaseUid, name, type, address, city, pincode,
-      phone, email, contactPersonName, contactPersonDesignation,
+      name, type, address, city, pincode,
+      phone, contactPersonName, contactPersonDesignation,
       gstNumber, bloodBankLicense, location, registrationCertUrl,
     } = req.body;
 
+    const { uid: firebaseUid, email } = req;
     if (!firebaseUid || !name || !email) {
-      return res.status(400).json({ error: 'firebaseUid, name, and email are required' });
+      return res.status(400).json({ error: 'Account ID, name and email are required' });
     }
 
+    if (await User.exists({ firebaseUid })) {
+      return res.status(403).json({ error: 'This account belongs to the other portal.' });
+    }
     const existing = await Hospital.findOne({ firebaseUid }).lean();
     if (existing) return res.json(existing);
 
@@ -43,21 +49,22 @@ router.post('/register', async (req, res) => {
     });
     return res.status(201).json(hospital);
   } catch (err) {
-    console.error('Hospital register error:', err);
     return res.status(500).json({ error: 'Server error' });
   }
 });
 
-// GET /api/hospital/profile?uid=xxx
-router.get('/profile', async (req, res) => {
+// GET /api/hospital/profile
+router.get('/profile', verifyToken, async (req, res) => {
   try {
-    const { uid } = req.query;
-    if (!uid) return res.status(400).json({ error: 'uid required' });
+    res.set('Cache-Control', 'no-store');
+    const { uid } = req;
     const hospital = await Hospital.findOne({ firebaseUid: uid }).lean();
+    if (!hospital && await User.exists({ firebaseUid: uid })) {
+      return res.status(403).json({ error: 'Use the other portal.' });
+    }
     if (!hospital) return res.status(404).json({ error: 'Hospital not found' });
     return res.json(hospital);
   } catch (err) {
-    console.error('Hospital profile error:', err);
     return res.status(500).json({ error: 'Server error' });
   }
 });

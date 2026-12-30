@@ -30,6 +30,10 @@ const FIREBASE_ERROR_MESSAGES = {
   'auth/invalid-email':        'Please enter a valid email address.',
   'auth/invalid-credential':   'Invalid email or password.',
   'auth/too-many-requests':    'Too many attempts. Please try again later.',
+  'auth/unauthorized-domain': 'This domain is not configured for Google sign-in.',
+  'auth/operation-not-allowed': 'This sign-in method is disabled.',
+  'auth/popup-closed-by-user': 'Sign-in was cancelled.',
+  'auth/popup-blocked': 'Allow popups to use Google sign-in.',
   'auth/network-request-failed': 'Network error. Check your connection.',
 };
 

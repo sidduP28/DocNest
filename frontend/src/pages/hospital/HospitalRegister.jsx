@@ -7,12 +7,12 @@ import axios from 'axios';
 import toast from 'react-hot-toast';
 import HospitalNavbar from '../../components/shared/HospitalNavbar';
 
-const API = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_BASE_URL || '';
+const API = import.meta.env.VITE_API_BASE_URL || '';
 const STEPS = ['Hospital Info', 'Contact & Docs', 'Verification'];
 
 export default function HospitalRegister() {
   const navigate = useNavigate();
-  const { register } = useHospitalAuth();
+  const { register, logout } = useHospitalAuth();
   const [step, setStep] = useState(0);
   const [loading, setLoading] = useState(false);
   const [locLoading, setLocLoading] = useState(false);
@@ -76,18 +76,18 @@ export default function HospitalRegister() {
     if (!validateStep()) return;
     setLoading(true);
     try {
-      const { success, uid, error } = await register(form.email, form.password);
+      const { success, token, error } = await register(form.email, form.password);
       if (!success) { toast.error(error); setLoading(false); return; }
 
       const loc = form.location || { lat: parseFloat(form.manualLat) || 0, lng: parseFloat(form.manualLng) || 0 };
       await axios.post(`${API}/api/hospital/register`, {
-        firebaseUid: uid, name: form.name, type: form.type, address: form.address,
+        name: form.name, type: form.type, address: form.address,
         city: form.city, pincode: form.pincode, location: loc,
         contactPersonName: form.contactPersonName, contactPersonDesignation: form.contactPersonDesignation,
         email: form.email, phone: form.phone, gstNumber: form.gstNumber,
         bloodBankLicense: form.bloodBankLicense, registrationCertUrl: certUrl,
-      });
-
+      }, { headers: { Authorization: 'Bearer ' + token } });
+      await logout();
       toast.success('Registration submitted!');
       navigate('/hospital/login', { state: { message: 'Registration submitted. Seeded demo hospitals are pre-verified and can log in immediately.' } });
     } catch (err) {

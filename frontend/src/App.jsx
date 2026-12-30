@@ -1,8 +1,7 @@
-import { Suspense, lazy } from 'react';
+import { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
-import { PatientAuthProvider } from './context/PatientAuthContext';
-import { HospitalAuthProvider } from './context/HospitalAuthContext';
+import { AuthProvider } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
 import { PatientProtectedRoute, HospitalProtectedRoute } from './components/shared/ProtectedRoute';
 import AdminPanel from './pages/AdminPanel';
@@ -51,8 +50,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <SocketProvider>
-        <PatientAuthProvider>
-          <HospitalAuthProvider>
+        <AuthProvider>
             {/* Global toast notifications */}
             <Toaster
               position="top-right"
@@ -102,8 +100,7 @@ export default function App() {
               </Routes>
             </Suspense>
             <GlobalSymptomChecker />
-          </HospitalAuthProvider>
-        </PatientAuthProvider>
+        </AuthProvider>
       </SocketProvider>
     </BrowserRouter>
   );

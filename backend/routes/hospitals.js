@@ -370,7 +370,7 @@ router.post('/:id/doctors', verifyToken, async (req, res) => {
   }
 });
 
-// GET /api/admin/doctors/pending
+// GET /api/hospitals/admin/doctors/pending
 router.get('/admin/doctors/pending', verifyAdminToken, async (req, res) => {
   try {
     const hospitals = await Hospital.find({ "doctors.approvalStatus": "pending_approval" }).lean();
@@ -398,7 +398,7 @@ router.get('/admin/doctors/pending', verifyAdminToken, async (req, res) => {
   }
 });
 
-// PATCH /api/admin/doctors/:hospitalId/:doctorId/approve
+// PATCH /api/hospitals/admin/doctors/:hospitalId/:doctorId/approve
 router.patch('/admin/doctors/:hospitalId/:doctorId/approve', verifyAdminToken, async (req, res) => {
   try {
     const hospital = await Hospital.findById(req.params.hospitalId);
@@ -422,7 +422,7 @@ router.patch('/admin/doctors/:hospitalId/:doctorId/approve', verifyAdminToken, a
   }
 });
 
-// PATCH /api/admin/doctors/:hospitalId/:doctorId/reject
+// PATCH /api/hospitals/admin/doctors/:hospitalId/:doctorId/reject
 router.patch('/admin/doctors/:hospitalId/:doctorId/reject', verifyAdminToken, async (req, res) => {
   try {
     const { reason } = req.body;

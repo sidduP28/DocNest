@@ -1,49 +1,24 @@
 import { Navigate } from 'react-router-dom';
-import { usePatientAuth } from '../../context/PatientAuthContext';
-import { useHospitalAuth } from '../../context/HospitalAuthContext';
+import { usePortal } from '../../context/AuthContext';
+import { matchesUser } from '../../context/session';
 
-export function PatientProtectedRoute({ children }) {
-  const { patient, firebaseUser, loading } = usePatientAuth();
+function PortalRoute({ children, role, signIn }) {
+  const { loading, session } = usePortal(role);
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center" style={{ background: '#f8fafc' }}>
-        <div className="flex flex-col items-center gap-4">
-          <div className="spinner" />
-          <p className="text-sm" style={{ color: '#6060C0' }}>Loading DocNest…</p>
-        </div>
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="spinner" aria-label="Loading DocNest" />
       </div>
     );
   }
-  
-  if (!firebaseUser) return <Navigate to="/login" replace />;
-  
-  if (firebaseUser && !patient) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-4 text-center" style={{ background: '#f8fafc' }}>
-        <h2 className="text-xl font-bold mb-2">Almost there!</h2>
-        <p className="text-gray-500 mb-4 text-sm max-w-sm">We securely verified your account, but couldn't fetch your profile right now (servers might be waking up).</p>
-        <button onClick={() => window.location.reload()} className="px-6 py-2 rounded-full text-white font-bold" style={{ background: '#4EB0C8' }}>
-          Reload Page
-        </button>
-      </div>
-    );
-  }
-
+  if (!matchesUser(session?.profile, session?.user)) return <Navigate to={signIn} replace />;
   return children;
 }
 
+export function PatientProtectedRoute({ children }) {
+  return <PortalRoute role="patient" signIn="/login">{children}</PortalRoute>;
+}
+
 export function HospitalProtectedRoute({ children }) {
-  const { hospital, loading } = useHospitalAuth();
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center" style={{ background: '#f8fafc' }}>
-        <div className="flex flex-col items-center gap-4">
-          <div className="spinner" />
-          <p className="text-sm" style={{ color: '#6060C0' }}>Loading Portal…</p>
-        </div>
-      </div>
-    );
-  }
-  if (!hospital) return <Navigate to="/hospital/login" replace />;
-  return children;
+  return <PortalRoute role="hospital" signIn="/hospital/login">{children}</PortalRoute>;
 }

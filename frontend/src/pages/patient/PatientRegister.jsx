@@ -7,7 +7,7 @@ import axios from 'axios';
 import toast from 'react-hot-toast';
 import PatientNavbar from '../../components/shared/PatientNavbar';
 
-const API = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_BASE_URL || '';
+const API = import.meta.env.VITE_API_BASE_URL || '';
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'];
 const BG_COLORS = {
   'A+': '#fee2e2', 'A-': '#fce7f3', 'B+': '#e0e7ff', 'B-': '#ede9fe',
@@ -22,14 +22,14 @@ const STEPS = ['Account', 'Contact', 'Blood Group', 'Location'];
 
 export default function PatientRegister() {
   const navigate = useNavigate();
-  const { register, getToken, setPatient } = usePatientAuth();
+  const { register, pendingPatient, finishRegistration } = usePatientAuth();
   const [step, setStep] = useState(0);
   const [loading, setLoading] = useState(false);
   const [locLoading, setLocLoading] = useState(false);
   const [errors, setErrors] = useState({});
 
   const [form, setForm] = useState({
-    name: '', email: '', password: '', confirm: '',
+    name: pendingPatient?.displayName || '', email: pendingPatient?.email || '', password: '', confirm: '',
     phone: '', city: '', pincode: '',
     bloodGroup: '',
     location: null, manualCity: '', manualPincode: '',
@@ -45,7 +45,7 @@ export default function PatientRegister() {
     if (step === 0) {
       if (!form.name.trim()) errs.name = 'Name is required';
       if (!form.email.includes('@')) errs.email = 'Valid email required';
-      if (form.password.length < 6) errs.password = 'Min 6 characters';
+      if (!pendingPatient && form.password.length < 6) errs.password = 'Min 6 characters';
       if (form.password !== form.confirm) errs.confirm = 'Passwords do not match';
     }
     if (step === 1) {
@@ -78,24 +78,24 @@ export default function PatientRegister() {
     if (!validateStep()) return;
     setLoading(true);
     try {
-      const { success, uid, error } = await register(form.email, form.password);
+      const { success, token, user, error } = await register(form.email, form.password);
       if (!success) { toast.error(error); setLoading(false); return; }
 
       // Create MongoDB profile
       const location = form.location || { lat: 13.0827, lng: 80.2707 };
       const res = await axios.post(`${API}/api/patient/register`, {
-        firebaseUid: uid, name: form.name, email: form.email,
+        name: form.name, email: form.email,
         phone: form.phone, city: form.city || form.manualCity,
         pincode: form.pincode || form.manualPincode,
         bloodGroup: form.bloodGroup, location,
-      });
-      setPatient(res.data);
+      }, { headers: { Authorization: 'Bearer ' + token } });
+      finishRegistration(user, res.data);
       toast.success('Welcome to DocNest!');
       navigate('/dashboard');
     } catch (err) {
       if (!err.response) {
         // Network error — backend not reachable (e.g. no backend on Vercel)
-        toast.error('Server unavailable. Your Firebase account was created but profile could not be saved. Please contact support.');
+        toast.error('Could not save your profile. Check your connection and retry.');
       } else {
         toast.error(err.response?.data?.error || 'Registration failed');
       }
@@ -138,14 +138,16 @@ export default function PatientRegister() {
                 <input className="form-input" placeholder="Arjun Sharma" value={form.name} onChange={(e) => set('name', e.target.value)} />
               </Field>
               <Field label="Email" error={errors.email}>
-                <input type="email" className="form-input" placeholder="arjun@email.com" value={form.email} onChange={(e) => set('email', e.target.value)} />
+                <input disabled={Boolean(pendingPatient)} type="email" className="form-input" placeholder="arjun@email.com" value={form.email} onChange={(e) => set('email', e.target.value)} />
               </Field>
+              {!pendingPatient && <>
               <Field label="Password" error={errors.password}>
                 <input type="password" className="form-input" placeholder="Min 6 characters" value={form.password} onChange={(e) => set('password', e.target.value)} />
               </Field>
               <Field label="Confirm Password" error={errors.confirm}>
                 <input type="password" className="form-input" placeholder="Re-enter password" value={form.confirm} onChange={(e) => set('confirm', e.target.value)} />
               </Field>
+              </>}
             </div>
           )}
 
